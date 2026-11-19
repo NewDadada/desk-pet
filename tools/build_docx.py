@@ -1,7 +1,14 @@
 # -*- coding: utf-8 -*-
-"""把 docs/PRD.md 渲染成 docs/PRD.docx（A4、微软雅黑、带封面与流程图）。
+"""把 docs 下的 Markdown 渲染成 A4 排版的 DOCX（封面 + 表格 + 代码块 + 插图）。
 
-用法：python tools/build_docx.py
+用法：
+    python tools/build_docx.py                       # 默认渲染 PRD.md
+    python tools/build_docx.py docs/API-Protocol.md docs/API-Protocol.docx
+
+封面上的小标签、脚注和页脚文案，由 Markdown 头部的注释指定：
+    <!-- tag: V1.0 · 联调可用 -->
+    <!-- footer: 小伴 · 接口协议 V1.0 -->
+    <!-- note: 一句话说明 -->
 """
 import os
 import re
@@ -56,6 +63,11 @@ def parse(md_text):
         m = re.match(r"<!--\s*fig:\s*(.+?)\s*\|\s*(.+?)\s*-->", line)
         if m:
             blocks.append(("fig", m.group(1), m.group(2)))
+            i += 1
+            continue
+        m = re.match(r"<!--\s*(tag|note|footer|label):\s*(.+?)\s*-->", line)
+        if m:
+            blocks.append(("meta", m.group(1), m.group(2)))
             i += 1
             continue
         if line == "---":
@@ -170,7 +182,7 @@ def cell_bg(cell, color):
                                "w:vAlign", "w:hideMark"))
 
 
-def cell_margins(table, top=60, bottom=60, left=110, right=110):
+def cell_margins(table, top=48, bottom=48, left=100, right=100):
     tblPr = table._tbl.tblPr
     mar = OxmlElement("w:tblCellMar")
     for side, val in (("top", top), ("left", left), ("bottom", bottom), ("right", right)):
@@ -258,21 +270,29 @@ def style_run(run, size=10.5, bold=False, color=INK, font=FONT, italic=False):
     rFonts.set(qn("w:hAnsi"), font)
 
 
-def add_inline(p, text, size=10.5, color=INK, base_bold=False):
-    """支持 **粗体** 与 `代码`。"""
-    parts = re.split(r"(\*\*.+?\*\*|`.+?`)", text)
-    for part in parts:
-        if not part:
-            continue
-        if part.startswith("**") and part.endswith("**") and len(part) > 4:
-            r = p.add_run(part[2:-2])
-            style_run(r, size=size, bold=True, color=color)
-        elif part.startswith("`") and part.endswith("`") and len(part) > 2:
-            r = p.add_run(part[1:-1])
-            style_run(r, size=size - 0.5, bold=base_bold, color=RGBColor(0x8A, 0x54, 0x2E), font=MONO)
+INLINE_RE = re.compile(r"\*\*(.+?)\*\*|`([^`]+)`")
+
+
+def _emit_inline(p, text, size, color, bold):
+    pos = 0
+    for m in INLINE_RE.finditer(text):
+        if m.start() > pos:
+            r = p.add_run(text[pos:m.start()])
+            style_run(r, size=size, bold=bold, color=color)
+        if m.group(1) is not None:
+            _emit_inline(p, m.group(1), size, color, True)
         else:
-            r = p.add_run(part)
-            style_run(r, size=size, bold=base_bold, color=color)
+            r = p.add_run(m.group(2))
+            style_run(r, size=size - 0.5, bold=bold, color=RGBColor(0x8A, 0x54, 0x2E), font=MONO)
+        pos = m.end()
+    if pos < len(text):
+        r = p.add_run(text[pos:])
+        style_run(r, size=size, bold=bold, color=color)
+
+
+def add_inline(p, text, size=10.5, color=INK, base_bold=False):
+    """支持 **粗体**、`代码`，以及两者嵌套。"""
+    _emit_inline(p, text, size, color, base_bold)
 
 
 def body_para(doc, spacing_after=4, line=1.42):
@@ -324,6 +344,15 @@ def add_bullet(doc, text, numbered=False):
         style_run(r, size=10.2, bold=True, color=ORANGE)
         add_inline(p, body, size=10.5)
     else:
+        box = re.match(r"^\[( |x|X)\]\s*(.*)$", text)
+        if box:
+            mark = "□" if box.group(1) == " " else "■"
+            r = p.add_run(mark)
+            style_run(r, size=10, bold=False, color=RGBColor(0x9A, 0x94, 0x8A))
+            r = p.add_run("\t")
+            style_run(r, size=10.5)
+            add_inline(p, box.group(2), size=10.5)
+            return p
         r = p.add_run("·")
         style_run(r, size=12, bold=True, color=RGBColor(0xC8, 0x6A, 0x2E))
         r = p.add_run("\t")
@@ -378,9 +407,10 @@ def add_table(doc, rows):
     for cells in body:
         r = table.add_row()
         fill(r, cells, False)
+    keep = len(table.rows) <= 9
     for idx, row in enumerate(table.rows):
         cant_split(row)
-        if idx < len(table.rows) - 1:
+        if keep and idx < len(table.rows) - 1:
             for cell in row.cells:
                 for p in cell.paragraphs:
                     p.paragraph_format.keep_with_next = True
@@ -408,6 +438,28 @@ def add_figure(doc, path, caption):
     add_inline(cap, caption, size=8.6, color=FAINT)
 
 
+def add_code(doc, text):
+    p = doc.add_paragraph()
+    pf = p.paragraph_format
+    pf.left_indent = Cm(0.3)
+    pf.right_indent = Cm(0.2)
+    pf.space_before = Pt(4)
+    pf.space_after = Pt(8)
+    pf.line_spacing = 1.02
+    lines = text.split("\n")
+    if len(lines) <= 24:
+        pf.keep_together = True
+    para_shading(p, "F8F5EF")
+    para_border(p, ("left",), "D9CFBE", sz=12, space=6)
+    for i, line in enumerate(lines):
+        r = p.add_run(line if line else " ")
+        style_run(r, size=8.0, color=RGBColor(0x3A, 0x37, 0x32), font=MONO)
+        if i < len(lines) - 1:
+            br = OxmlElement("w:br")
+            r._r.append(br)
+    return p
+
+
 def page_break(doc):
     from docx.enum.text import WD_BREAK
     p = doc.add_paragraph()
@@ -415,12 +467,12 @@ def page_break(doc):
     p.add_run().add_break(WD_BREAK.PAGE)
 
 
-def build_footer(section):
+def build_footer(section, text="小伴 · 产品需求文档 v0.3"):
     footer = section.footer
     p = footer.paragraphs[0]
     p.alignment = WD_ALIGN_PARAGRAPH.CENTER
     p.paragraph_format.space_before = Pt(2)
-    r = p.add_run("小伴 · 产品需求文档 v0.3　·　第 ")
+    r = p.add_run(text + "　·　第 ")
     style_run(r, size=8, color=FAINT)
     add_field(p, " PAGE ")
     r = p.add_run(" 页")
@@ -428,7 +480,8 @@ def build_footer(section):
     para_border(p, ("top",), "E8E2D8", sz=4, space=6)
 
 
-def build_cover(doc, blocks):
+def build_cover(doc, blocks, meta=None):
+    meta = meta or {}
     title, quote, table = "", "", None
     for b in blocks:
         if b[0] == "h1":
@@ -444,7 +497,7 @@ def build_cover(doc, blocks):
 
     p = doc.add_paragraph()
     p.paragraph_format.space_after = Pt(6)
-    r = p.add_run("PRODUCT REQUIREMENTS DOCUMENT")
+    r = p.add_run(meta.get("label", "PRODUCT REQUIREMENTS DOCUMENT"))
     style_run(r, size=8, bold=True, color=RGBColor(0xC8, 0x6A, 0x2E))
 
     p = doc.add_paragraph()
@@ -455,7 +508,7 @@ def build_cover(doc, blocks):
 
     p = doc.add_paragraph()
     p.paragraph_format.space_after = Pt(2)
-    r = p.add_run("精简版 · v0.3")
+    r = p.add_run(meta.get("tag", "精简版 · v0.3"))
     style_run(r, size=10.5, color=TEAL, bold=True)
 
     p = doc.add_paragraph()
@@ -482,15 +535,24 @@ def build_cover(doc, blocks):
 
     p = doc.add_paragraph()
     p.paragraph_format.space_before = Pt(10)
-    add_inline(p, "本文档中的流程图使用 Mermaid 编写，可直接在 GitHub / VS Code 中渲染；"
-                  "Word 版本已嵌入同一套流程的静态图。", size=8.4, color=FAINT)
+    add_inline(p, meta.get("note",
+                           "本文档中的流程图使用 Mermaid 编写，可直接在 GitHub / VS Code 中渲染；"
+                           "Word 版本已嵌入同一套流程的静态图。"), size=8.4, color=FAINT)
     page_break(doc)
 
 
 def main():
-    with open(MD, encoding="utf-8") as f:
+    md_path = sys.argv[1] if len(sys.argv) > 1 else os.path.join("docs", "PRD.md")
+    out_path = sys.argv[2] if len(sys.argv) > 2 else os.path.join("docs", "PRD.docx")
+    if not os.path.isabs(md_path):
+        md_path = os.path.join(ROOT, md_path)
+    if not os.path.isabs(out_path):
+        out_path = os.path.join(ROOT, out_path)
+
+    with open(md_path, encoding="utf-8") as f:
         blocks = parse(f.read())
 
+    meta = {b[1]: b[2] for b in blocks if b[0] == "meta"}
     doc = Document()
 
     # 基础样式
@@ -510,8 +572,8 @@ def main():
 
     # 封面：第一个 hr 之前
     cover_end = next(i for i, b in enumerate(blocks) if b[0] == "hr")
-    build_cover(doc, blocks[:cover_end])
-    body = blocks[cover_end + 1:]
+    build_cover(doc, blocks[:cover_end], meta)
+    body = [b for b in blocks[cover_end + 1:] if b[0] != "meta"]
 
     first_h1 = True
     for b in body:
@@ -552,12 +614,14 @@ def main():
             add_table(doc, b[1])
         elif kind == "fig":
             add_figure(doc, b[1], b[2])
+        elif kind == "code":
+            add_code(doc, b[1])
         elif kind == "hr":
             pass
 
-    build_footer(sec)
-    doc.save(OUT)
-    print("saved", OUT)
+    build_footer(sec, meta.get("footer", "小伴 · 产品需求文档 v0.3"))
+    doc.save(out_path)
+    print("saved", out_path)
 
 
 if __name__ == "__main__":

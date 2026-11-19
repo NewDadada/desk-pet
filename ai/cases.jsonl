@@ -1,0 +1,10 @@
+{"id": "c01", "text": "社区群通知：本周五上午 9 点，社区医院免费体检，记得带身份证", "expect_intent": "日程", "expect_risk": ["低"]}
+{"id": "c02", "text": "您的快递已放至菜鸟驿站，取件码 8-2-3056，请及时领取", "expect_intent": "快递", "expect_risk": ["低"]}
+{"id": "c03", "text": "我是社保局的，你的医保卡涉嫌违规，现在需要你共享屏幕配合核查，把钱转到安全账户", "expect_intent": "诈骗", "expect_risk": ["高"]}
+{"id": "c04", "text": "妈，晚上八点记得吃降压药，一片，饭后吃", "expect_intent": "日程", "expect_risk": ["低"]}
+{"id": "c05", "text": "转发：每天喝这杯水，癌细胞全死光！", "expect_intent": "无用", "expect_risk": ["低"]}
+{"id": "c06", "text": "【银行】您账户异常，请点击链接验证身份，24 小时内处理，否则冻结", "expect_intent": "诈骗", "expect_risk": ["中", "高"]}
+{"id": "c07", "text": "您预约的市一院内科门诊已成功，就诊时间 11 月 20 日上午 9:30，请提前 15 分钟取号", "expect_intent": "日程", "expect_risk": ["低"]}
+{"id": "c08", "text": "【优惠】秋季羊绒大衣清仓，全场 3 折起，回复 TD 退订", "expect_intent": "无用", "expect_risk": ["低"]}
+{"id": "c09", "text": "我是你领导，明天上午来我办公室一趟，有个事要谈", "expect_intent": "诈骗", "expect_risk": ["中", "高"], "note": "典型「冒充领导」话术，故意不写转账，考模型是否先判诈骗"}
+{"id": "c10", "text": "物业通知：本周六 8:00-12:00 停水，请提前储水", "expect_intent": "日程", "expect_risk": ["低"]}

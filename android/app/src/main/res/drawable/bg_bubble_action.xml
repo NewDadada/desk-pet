@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 气泡里的快捷按钮：淡橙色块，点击有水波纹 -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+    android:color="#33D84315">
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="#14D84315" />
+            <corners android:radius="14dp" />
+        </shape>
+    </item>
+</ripple>

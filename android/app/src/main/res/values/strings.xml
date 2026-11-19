@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">小伴</string>
+
+    <!-- 前台服务通知 -->
+    <string name="fgs_channel_name">桌宠常驻</string>
+    <string name="fgs_channel_desc">保持小伴在桌面上，随时可以点开</string>
+    <string name="fgs_title">小伴在陪着您</string>
+    <string name="fgs_text">点一下小伴，看看今天要办的事</string>
+
+    <!-- 气泡卡片 -->
+    <string name="bubble_title">小伴 · 今日提醒</string>
+</resources>

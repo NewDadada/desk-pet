@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="brand">#FF8A65</color>
+    <color name="screen_bg">#FFF7F1</color>
+
+    <!-- 气泡卡片 -->
+    <color name="bubble_title">#C25E00</color>
+    <color name="bubble_body">#2B2B2B</color>
+    <color name="bubble_action_text">#D84315</color>
+    <color name="bubble_close">#993C3C3C</color>
+</resources>

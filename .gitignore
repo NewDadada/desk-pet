@@ -45,6 +45,13 @@ obj/
 out/
 target/
 
+# ---- 后端原型 ----
+backend/data/
+backend/.deps/
+backend/.deps-six/
+backend/.tmp/
+backend/tools/*.log
+
 # ---- 资源 / 临时文件 ----
 *.tmp
 *.bak
