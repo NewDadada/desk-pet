@@ -17,6 +17,9 @@ ActionType = Literal["静默记录", "托盘红点", "气泡提示", "语音播�
 Priority = Literal["P0", "P1", "P2", "P3"]
 Source = Literal["端侧", "云端"]
 Role = Literal["elder", "family"]
+FeedbackType = Literal["误报", "漏报", "正确", "不关心"]
+DisplayStyle = Literal["气泡提示", "语音播报"]
+CardStatus = Literal["pending", "done", "later", "dismissed"]
 
 
 class Context(BaseModel):
@@ -152,3 +155,69 @@ class WsAck(BaseModel):
     type: Literal["ack"]
     msg_id: str
     data: dict[str, Any] = Field(default_factory=dict)
+
+
+class FeedbackRequest(BaseModel):
+    """POST /v1/feedback 请求体（协议 5.7）。"""
+
+    model_config = ConfigDict(extra="ignore")
+
+    user_id: str = Field(min_length=1, max_length=64)
+    request_id: str = Field(min_length=1, max_length=64)
+    feedback: FeedbackType
+    correct_intent: IntentType | None = None
+    note: str = Field(default="", max_length=200)
+
+
+class ChildMessageRequest(BaseModel):
+    """POST /v1/family/messages 或 WS child.message 请求体（协议 6.5）。"""
+
+    model_config = ConfigDict(extra="ignore")
+
+    elder_user_id: str = Field(min_length=1, max_length=64)
+    from_name: str = Field(default="家人", min_length=1, max_length=32)
+    text: str = Field(default="", max_length=200)
+    voice_url: str = Field(default="", max_length=512)
+    display_style: DisplayStyle = "气泡提示"
+    expire_at: str | None = None
+
+
+class CardCreateRequest(BaseModel):
+    """POST /v1/cards 请求体（老人确认保存待办卡片）。"""
+
+    model_config = ConfigDict(extra="ignore")
+
+    user_id: str = Field(min_length=1, max_length=64)
+    request_id: str | None = Field(default=None, max_length=64)
+    title: str = Field(min_length=1, max_length=60)
+    time_text: str = Field(default="", max_length=60)
+    place_text: str = Field(default="", max_length=60)
+    note: str = Field(default="", max_length=120)
+    remind_at: list[str] = Field(default_factory=list)
+
+
+class CardUpdateRequest(BaseModel):
+    """PATCH /v1/cards/{card_id} 请求体。"""
+
+    model_config = ConfigDict(extra="ignore")
+
+    status: CardStatus
+
+
+class TokenIssueRequest(BaseModel):
+    """POST /v1/auth/token 请求体。"""
+
+    model_config = ConfigDict(extra="ignore")
+
+    user_id: str = Field(min_length=1, max_length=64)
+    role: Role
+    display_name: str | None = Field(default=None, max_length=32)
+
+
+class FraudHandleRequest(BaseModel):
+    """PATCH /v1/events/fraud/{event_id} 请求体：标记高危反诈事件处置结果。"""
+
+    model_config = ConfigDict(extra="ignore")
+
+    handled: bool = True
+    handled_action: str = Field(default="confirmed", max_length=64)

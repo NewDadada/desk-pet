@@ -21,9 +21,9 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from pydantic import ValidationError
 
 from ..db import Database
-from ..schemas import FraudEventRequest
+from ..schemas import ChildMessageRequest, FraudEventRequest
 from ..security import AuthError, parse_token
-from ..services import dispatch_fraud_event
+from ..services import dispatch_child_message, dispatch_fraud_event
 from ..utils import now_iso
 from ..ws_manager import Connection, ConnectionManager
 from ..ws_messages import make_envelope
@@ -73,12 +73,67 @@ async def _handle_fraud_report(
         await _notice(manager, conn, "诈骗预警格式不正确，risk_level 只能是 高 / 中 / 低")
         return
 
-    result = await dispatch_fraud_event(db=db, manager=manager, event=event)
+    result = await dispatch_fraud_event(
+        db=db, manager=manager, event=event, source="ws"
+    )
     await _notice(
         manager,
         conn,
         "已收到预警，正在通知家人",
         event_id=result["event_id"],
+    )
+
+
+async def _handle_child_message(
+    manager: ConnectionManager,
+    conn: Connection,
+    message: dict[str, Any],
+    db: Database,
+) -> None:
+    if conn.role != "family":
+        await _notice(manager, conn, "只有子女端可以发送关怀留言")
+        return
+
+    data = message.get("data")
+    if not isinstance(data, dict):
+        data = {}
+
+    try:
+        req = ChildMessageRequest.model_validate(
+            {
+                "elder_user_id": data.get("elder_user_id") or "",
+                "from_name": data.get("from_name") or "家人",
+                "text": data.get("text") or "",
+                "voice_url": data.get("voice_url") or "",
+                "display_style": data.get("display_style") or "气泡提示",
+                "expire_at": data.get("expire_at"),
+            }
+        )
+    except ValidationError:
+        await _notice(manager, conn, "关怀留言格式不正确，请提供 elder_user_id 与有效内容")
+        return
+
+    if not req.text.strip() and not req.voice_url.strip():
+        await _notice(manager, conn, "留言 text 和 voice_url 至少提供一个")
+        return
+
+    if not db.is_bound(
+        elder_user_id=req.elder_user_id, family_user_id=conn.user_id
+    ):
+        await _notice(manager, conn, "尚未绑定该老人账号，无法发送留言")
+        return
+
+    result = await dispatch_child_message(
+        db=db,
+        manager=manager,
+        from_user_id=conn.user_id,
+        message=req,
+    )
+    await _notice(
+        manager,
+        conn,
+        "留言已发送" if result["devices"] else "老人暂不在线，留言已暂存待补拉",
+        msg_id=result["msg_id"],
     )
 
 
@@ -109,13 +164,23 @@ async def _handle_message(
         if not msg_id:
             await _notice(manager, conn, "ack 缺少 msg_id")
             return
-        acked = db.ack_ws_message(msg_id=msg_id, user_id=conn.user_id)
+        ack_data = message.get("data")
+        ack_status = (
+            str(ack_data.get("status") or "ok") if isinstance(ack_data, dict) else "ok"
+        )
+        acked = db.ack_ws_message(
+            msg_id=msg_id, user_id=conn.user_id, status=ack_status
+        )
         if not acked:
             logger.debug("ack ignored msg_id=%s user=%s", msg_id, conn.user_id)
         return
 
     if message_type == "fraud.alert":
         await _handle_fraud_report(manager, conn, message, db)
+        return
+
+    if message_type == "child.message":
+        await _handle_child_message(manager, conn, message, db)
         return
 
     await _notice(manager, conn, f"暂不支持的消息类型：{message_type!r}")
@@ -129,9 +194,14 @@ async def websocket_endpoint(
 ) -> None:
     db: Database = websocket.app.state.db
     manager: ConnectionManager = websocket.app.state.manager
+    settings = websocket.app.state.settings
 
     try:
-        principal = parse_token(token)
+        principal = parse_token(
+            token,
+            secret=settings.jwt_secret,
+            allow_legacy=settings.allow_legacy_token,
+        )
     except AuthError as exc:
         await websocket.close(code=4401, reason=str(exc)[:120])
         return

@@ -2,11 +2,11 @@
 
 按 [`docs/API-Protocol.md`](../docs/API-Protocol.md) V1.0 落地的后端原型，覆盖 4 号方向（后端与多端协同）的第一块：
 
-- **分析链路**：Android 传来文本 / 图片 Base64 → 先落 SQLite → 调用 Mock AI → 返回协议规定的 JSON；
-- **推送链路**：收到反诈预警后，通过 WebSocket 主动向绑定的老人端 / 子女端推送高风险消息；
-- **多端协同的底座**：设备注册、账号绑定、消息落库、ack、断线重连补拉、幂等。
+- **分析链路**：Android 传来文本 / 图片 Base64 → 先落 SQLite → 调用可切换的 AI 引擎（默认 Mock，可切 DeepSeek / OpenAI 兼容端点）→ 返回协议 JSON，命中高危诈骗时自动向绑定的子女端推送脱敏 `fraud.alert`；
+- **推送链路**：反诈预警、子女关怀留言（`child.message`）、待办到点提醒（`reminder.due`）均通过 WebSocket 主动推送到绑定的老人端 / 子女端；
+- **多端协同的底座**：设备注册、账号绑定/解绑、安心日报（`GET /v1/family/daily-report`）、用户纠错反馈（`POST /v1/feedback`）、待办卡片管理（`/v1/cards`）、消息落库、ack 状态记录、断线重连补拉、幂等。
 
-> Mock AI 是为了让客户端先联调起来，不是最终算法。替换成真实大模型只需要改 `app/mock_ai.py` 的 `call_mock_model`，解析和路由都不用动。
+> 默认 `XIAOBAN_AI_PROVIDER=mock`，离线即可跑通全部接口；联调真实大模型只需设置 `XIAOBAN_AI_PROVIDER=deepseek` 和 `DEEPSEEK_API_KEY`，解析和路由都不用动。
 
 ---
 
@@ -15,25 +15,36 @@
 ```
 backend/
 ├── app/
-│   ├── main.py            # FastAPI 入口：中间件、异常处理、生命周期
-│   ├── config.py          # 环境变量配置
-│   ├── db.py              # SQLite 表结构与读写
+│   ├── main.py            # FastAPI 入口：限流中间件、异常处理、定时清理与提醒调度、/demo 演示台
+│   ├── config.py          # 环境变量配置（DB / AI Provider / JWT / 限流 / OCR / 调度）
+│   ├── db.py              # SQLite 8 张表结构与读写（含安全字段迁移）
 │   ├── schemas.py         # 请求体 / AI 结果 / WS 信封的 Pydantic 模型
-│   ├── security.py        # Mock token -> (role, user_id)
+│   ├── security.py        # 标准 HS256 JWT 签发与校验（兼容旧版 elder.u_1001 联调格式）
+│   ├── rate_limit.py      # 滑动窗口限流器（429 + code=1004）
+│   ├── ocr.py             # 懒加载 RapidOCR 截图文字提取兜底
+│   ├── ai_client.py       # 可切换 AI 适配层（mock / deepseek / openai_compatible）
 │   ├── mock_ai.py         # 关键词规则模拟大模型，输出协议 JSON
-│   ├── ai_parser.py       # 剥 Markdown、枚举兜底、判定表校正、Schema 校验
-│   ├── services.py        # 反诈事件分发（HTTP / WS 共用）
+│   ├── ai_parser.py       # 剥 Markdown、英文枚举映射、枚举兜底、判定表校正、Schema 校验
+│   ├── services.py        # 反诈分发、子女关怀留言、安心日报聚合、卡片到点提醒与调度
 │   ├── ws_manager.py      # 连接管理、按 role 推送、写锁
 │   ├── ws_messages.py     # 消息信封构造
+│   ├── static/
+│   │   └── demo.html      # 零外链双端实时联调与比赛答辩演示台（GET /demo）
 │   └── routers/
-│       ├── analyze.py     # POST /v1/analyze
-│       ├── fraud.py       # POST /v1/events/fraud
-│       ├── family.py      # POST /v1/family/bind
+│       ├── auth.py        # POST /v1/auth/token（HS256 JWT 签发）
+│       ├── analyze.py     # POST /v1/analyze（含 OCR 兜底与高危自动联动推送子女）
+│       ├── cards.py       # /v1/cards 待办卡片 CRUD + /remind 到点推送
+│       ├── family.py      # 绑定管理 + GET /v1/family/daily-report + POST /v1/family/messages
+│       ├── feedback.py    # POST/GET /v1/feedback 用户误报/漏报纠正
+│       ├── fraud.py       # POST /v1/events/fraud + PATCH /v1/events/fraud/{event_id} 处置
 │       ├── messages.py    # GET  /v1/messages/pending
-│       └── ws.py          # WS   /v1/ws
-├── tests/                 # 22 个接口 / WebSocket / 解析测试
+│       └── ws.py          # WS   /v1/ws（JWT/旧 token 握手、ping/pong、ack、fraud.alert、child.message）
+├── tests/                 # 38 个接口 / WebSocket / 协同 / 鉴权 / 限流 / OCR / 调度测试
 ├── tools/
-│   └── ws_client.py       # 带自动 ack、定时 ping 的 WS 演示客户端
+│   ├── ws_client.py       # 带自动 ack、定时 ping 的 WS 演示客户端
+│   └── demo_flow.py       # 一键端到端演示脚本（JWT -> 绑定 -> 反诈推子女 -> 处置 -> 留言 -> 日报）
+├── .env.example           # 完整环境变量配置模板
+├── Dockerfile             # 容器化一键部署文件
 ├── requirements.txt
 ├── pytest.ini
 └── run.py                 # python run.py 等价于 uvicorn
@@ -58,7 +69,13 @@ python run.py
 # 或者: uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-打开 <http://127.0.0.1:8000/docs> 可以直接在 Swagger 里点接口。
+打开 <http://127.0.0.1:8000/demo> 可直接进入**双端实时联调与比赛答辩演示台**（老人端桌宠 + 子女端安心守护 + 实时协议流）；打开 <http://127.0.0.1:8000/docs> 可直接在 Swagger 里调试全部接口。
+
+也可在另开终端执行一键端到端命令行演示：
+
+```bash
+python tools/demo_flow.py http://127.0.0.1:8000
+```
 
 数据库默认在 `backend/data/xiaoban.db`，可用环境变量覆盖：
 
@@ -68,21 +85,17 @@ python run.py
 | `XIAOBAN_RETENTION_HOURS` | `24` | 原文保留时长，超时清空 |
 | `XIAOBAN_MAX_TEXT_CHARS` | `2000` | 文本上限 |
 | `XIAOBAN_MAX_IMAGE_B64` | `2097152` | 图片 Base64 上限（2 MB） |
-| `XIAOBAN_AI_TIMEOUT_MS` | `8000` | 模型超时设置（当前 Mock 不触发） |
+| `XIAOBAN_AI_TIMEOUT_MS` | `8000` | 模型超时设置（超时返回 `2001` / HTTP 504） |
+| `XIAOBAN_AI_PROVIDER` | `mock` | AI 引擎：`mock` / `deepseek` / `openai_compatible` |
+| `XIAOBAN_AI_API_KEY` | 空 | 真实模型 Key（未设时回退读 `DEEPSEEK_API_KEY`） |
+| `XIAOBAN_AI_BASE_URL` | `https://api.deepseek.com/v1/chat/completions` | OpenAI 兼容 Chat Completions 端点 |
+| `XIAOBAN_AI_MODEL` | `deepseek-chat` | 模型名称（未设时回退读 `DEEPSEEK_MODEL`） |
 | `XIAOBAN_LOG_LEVEL` | `INFO` | 日志级别 |
 
-### 鉴权（原型约定）
+### 鉴权（标准 HS256 JWT + 联调兼容）
 
-没有引 JWT，token 直接编码角色和用户：
-
-```
-Authorization: Bearer elder.u_1001     # 老人端
-Authorization: Bearer family.u_2002    # 子女端
-```
-
-WebSocket 用 query 参数：`?token=elder.u_1001`。
-
-生产环境把 `app/security.py` 的 `parse_token` 换成 `jwt.decode` 即可，其余代码不用改。
+1. **标准 JWT（推荐，比赛与正式联调）**：调用 `POST /v1/auth/token` 签发，HTTP 请求头带 `Authorization: Bearer <jwt>`，WebSocket 用 `?token=<jwt>`；
+2. **原型联调格式（向后兼容）**：当 `XIAOBAN_ALLOW_LEGACY_TOKEN=true`（默认）时，仍可直接用 `elder.u_1001` / `family.u_2002` 快捷调试；生产环境将 `XIAOBAN_ALLOW_LEGACY_TOKEN=false` 即可强制仅接受有效签名的未过期 JWT。
 
 ---
 
@@ -418,7 +431,10 @@ curl "http://127.0.0.1:8000/v1/messages/pending?since=2026-11-19T17:00:00%2B08:0
 | `analysis_results` | 分析结论：`intent_type`、`risk_level`、`action_type`、`redacted_text`、完整 `result_json` |
 | `devices` | WS 连接时登记的设备：`device_id`、`user_id`、`role`、`last_seen_at` |
 | `bindings` | 老人账号 ↔ 子女账号 |
-| `ws_messages` | 推送出去的消息，`acked_at` 为空表示待补拉 |
+| `ws_messages` | 推送出去的消息，`acked_at` 为空表示待补拉，`ack_status` 记录确认状态 |
+| `feedbacks` | 用户误报 / 漏报 / 正确 / 不关心纠正记录（不存原文） |
+| `fraud_events` | 反诈事件脱敏记录与处置状态，供安心日报聚合 |
+| `cards` | 老人确认保存的日程 / 快递待办卡片，支持 `reminder.due` 推送 |
 
 `text` / `ocr_image_base64` / `ocr_text` 超过 `XIAOBAN_RETENTION_HOURS` 后由后台任务每小时清空一次；`analysis_results` 里的结论和脱敏文本保留。
 
@@ -494,15 +510,13 @@ val webSocket = OkHttpClient().newWebSocket(
 
 ---
 
-## 9. 与正式版的差距（有意为之）
+## 9. 与大规模生产部署的边界
 
-| 项 | 原型现状 | 正式版 |
+| 项 | 当前成品实现 | 大规模生产扩展 |
 |---|---|---|
-| 鉴权 | `role.user_id` 明文 token | JWT + 刷新 token，WS 握手 5 秒超时 |
-| AI | 关键词规则 Mock | 真模型 + `response_format=json_object` + 8 秒超时 |
-| 数据库 | SQLite 单文件 | PostgreSQL / Redis（在线状态） |
-| 推送 | 单进程内存连接表 | 多实例 + Redis Pub/Sub 或消息队列 |
-| 限流 | 无 | 按 `user_id` / IP 限流，429 + 退避 |
-| 原文存储 | 保留 24h | 默认不落原文，或端侧加密后短期保存 |
-
-这些差异不影响客户端联调：接口路径、字段、错误码都和 `docs/API-Protocol.md` 对齐。
+| 鉴权 | 标准 HS256 JWT（`/v1/auth/token` 签发 + 验签 + 过期校验）+ 可关闭的联调兼容 | 接入外部用户中心 / Refresh Token 轮换 |
+| AI 与 OCR | 可切换 Mock / DeepSeek / OpenAI 兼容 + RapidOCR 截图文字兜底 + 8s 超时(2001)/重试(2002) | 独立 GPU OCR / 多模态推理服务 |
+| 限流 | 滑动窗口限流（429 + `code=1004` + `Retry-After`） | 分布式 Redis 限流 |
+| 数据库 | SQLite WAL 8 张表 + 自动字段迁移 + 超期原文清理 | PostgreSQL / Redis（多实例共享状态） |
+| 推送与调度 | 内存连接池 + SQLite 离线补拉 + 后台到点提醒自动调度器 | 多实例 + Redis Pub/Sub 或消息队列 |
+| 演示与部署 | 内置 `/demo` 双端实时答辩台 + `demo_flow.py` + `Dockerfile` + `.env.example` | K8s / 云服务器 HTTPS + WSS |

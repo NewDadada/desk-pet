@@ -25,6 +25,26 @@ RISKS = ("高", "中", "低")
 ACTION_TYPES = ("静默记录", "托盘红点", "气泡提示", "语音播报", "强提醒")
 PRIORITIES = ("P0", "P1", "P2", "P3")
 
+# 协议 8.1：模型偶尔吐出英文枚举时在后端出口统一映射为中文
+_INTENT_ALIASES: dict[str, str] = {
+    "SCHEDULE": "日程",
+    "REMINDER": "日程",
+    "EXPRESS": "快递",
+    "DELIVERY": "快递",
+    "PARCEL": "快递",
+    "FRAUD": "诈骗",
+    "SCAM": "诈骗",
+    "USELESS": "无用",
+    "NONE": "无用",
+    "OTHER": "无用",
+}
+_RISK_ALIASES: dict[str, str] = {
+    "HIGH": "高",
+    "MEDIUM": "中",
+    "MID": "中",
+    "LOW": "低",
+}
+
 # 协议 4.6：intent × risk -> (action.type, priority)
 _DECISION_TABLE: dict[tuple[str, str], tuple[str, str]] = {
     ("诈骗", "高"): ("强提醒", "P0"),
@@ -134,12 +154,16 @@ def normalize(data: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
     out = dict(data)
 
     intent = out.get("intent_type")
+    if isinstance(intent, str):
+        intent = _INTENT_ALIASES.get(intent.strip().upper(), intent.strip())
     if intent not in INTENTS:
         warnings.append(f"未知 intent_type={intent!r}，按「无用」处理")
         intent = "无用"
     out["intent_type"] = intent
 
     risk = out.get("risk_level")
+    if isinstance(risk, str):
+        risk = _RISK_ALIASES.get(risk.strip().upper(), risk.strip())
     if risk not in RISKS:
         warnings.append(f"缺失或未知 risk_level={risk!r}，按「高」处理")
         risk = "高"

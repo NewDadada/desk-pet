@@ -1,0 +1,767 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>小伴 · 双端实时协同与答辩演示台</title>
+<style>
+  :root {
+    --bg: #f6f4ef;
+    --card: #ffffff;
+    --ink: #22252a;
+    --muted: #6c727f;
+    --line: #e6e1d6;
+    --sage: #3c8c62;
+    --sage-soft: #e8f5ee;
+    --warm: #d9822b;
+    --warm-soft: #fdf3e7;
+    --danger: #d63b3b;
+    --danger-soft: #fdecec;
+    --blue: #2f6fed;
+    --blue-soft: #ebf2ff;
+    --shadow: 0 8px 24px rgba(34, 37, 42, 0.06);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    line-height: 1.5;
+  }
+  header {
+    background: var(--card);
+    border-bottom: 1px solid var(--line);
+    padding: 14px 24px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    position: sticky;
+    top: 0;
+    z-index: 20;
+  }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .brand-badge {
+    width: 40px; height: 40px; border-radius: 12px;
+    background: linear-gradient(135deg, #4ba373, #2f7d54);
+    color: #fff; font-size: 22px; display: grid; place-items: center;
+  }
+  .brand h1 { margin: 0; font-size: 18px; }
+  .brand p { margin: 0; font-size: 12px; color: var(--muted); }
+  .top-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .pill {
+    font-size: 12px; padding: 5px 10px; border-radius: 999px;
+    background: var(--bg); border: 1px solid var(--line); color: var(--muted);
+  }
+  .pill.ok { background: var(--sage-soft); color: var(--sage); border-color: #bfe2ce; }
+  .pill.warn { background: var(--warm-soft); color: var(--warm); border-color: #f4d3ad; }
+  .pill.danger { background: var(--danger-soft); color: var(--danger); border-color: #f5bcbc; }
+
+  button {
+    border: 1px solid var(--line);
+    background: var(--card);
+    color: var(--ink);
+    padding: 8px 13px;
+    border-radius: 10px;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all .15s ease;
+  }
+  button:hover { border-color: #bdb6a7; background: #faf8f4; }
+  button.primary { background: var(--sage); color: #fff; border-color: var(--sage); }
+  button.primary:hover { background: #317551; }
+  button.danger { background: var(--danger); color: #fff; border-color: var(--danger); }
+  button.danger:hover { background: #b82f2f; }
+  button.blue { background: var(--blue); color: #fff; border-color: var(--blue); }
+  button.sm { padding: 5px 10px; font-size: 12px; }
+
+  main {
+    max-width: 1360px;
+    margin: 20px auto;
+    padding: 0 20px 32px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+  }
+  @media (max-width: 980px) { main { grid-template-columns: 1fr; } }
+
+  .panel {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    box-shadow: var(--shadow);
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .panel-head {
+    display: flex; align-items: center; justify-content: space-between;
+    border-bottom: 1px solid var(--line); padding-bottom: 10px; gap: 8px;
+  }
+  .panel-head h2 { margin: 0; font-size: 16px; }
+  .sub { font-size: 12px; color: var(--muted); }
+
+  /* Pet stage */
+  .pet-stage {
+    border-radius: 14px;
+    padding: 16px;
+    background: linear-gradient(135deg, #f3f9f5, #fdfaf3);
+    border: 1px solid var(--line);
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    transition: all .25s ease;
+  }
+  .pet-stage.state-alert {
+    background: linear-gradient(135deg, #fff0f0, #ffe3e3);
+    border-color: #f3a6a6;
+  }
+  .pet-stage.state-warm {
+    background: linear-gradient(135deg, #fff8ec, #fef1d6);
+    border-color: #f3cfa1;
+  }
+  .pet-orb {
+    width: 72px; height: 72px; flex-shrink: 0; border-radius: 50%;
+    display: grid; place-items: center; font-size: 34px;
+    background: linear-gradient(135deg, #56b482, #38885e);
+    color: #fff; box-shadow: 0 6px 16px rgba(60, 140, 98, 0.25);
+  }
+  .pet-stage.state-alert .pet-orb {
+    background: linear-gradient(135deg, #eb5454, #c62828);
+    animation: pulse 1.2s infinite;
+  }
+  @keyframes pulse {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.06); }
+  }
+  .bubble {
+    flex: 1; background: rgba(255,255,255,.92); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px;
+  }
+  .bubble-meta { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; }
+  .bubble-text { font-size: 15px; font-weight: 600; margin: 0 0 6px; }
+  .bubble-sub { font-size: 12px; color: var(--muted); margin: 0; }
+  .quick-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+
+  textarea, input[type="text"], select {
+    width: 100%; border: 1px solid var(--line); border-radius: 10px;
+    padding: 9px 12px; font-size: 13px; font-family: inherit;
+    background: #fff; color: var(--ink);
+  }
+  textarea { min-height: 68px; resize: vertical; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .section-title {
+    font-size: 13px; font-weight: 600; color: var(--muted);
+    margin: 4px 0 6px; display: flex; justify-content: space-between; align-items: center;
+  }
+  .list { display: flex; flex-direction: column; gap: 8px; }
+  .item-card {
+    border: 1px solid var(--line); border-radius: 12px; padding: 11px 13px;
+    background: #fcfbf9; display: flex; flex-direction: column; gap: 6px;
+  }
+  .item-card.alert { background: var(--danger-soft); border-color: #f3b5b5; }
+  .item-card.warm { background: var(--warm-soft); border-color: #f1d3ac; }
+  .item-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .tag {
+    display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 999px;
+    background: var(--bg); border: 1px solid var(--line); color: var(--muted);
+  }
+  .tag.danger { background: #fff; color: var(--danger); border-color: #f0a4a4; }
+  .tag.ok { background: var(--sage-soft); color: var(--sage); border-color: #b7dfc7; }
+
+  .metrics {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px;
+  }
+  .metric {
+    background: #faf8f4; border: 1px solid var(--line); border-radius: 10px;
+    padding: 10px; text-align: center;
+  }
+  .metric strong { display: block; font-size: 20px; }
+  .metric span { font-size: 11px; color: var(--muted); }
+
+  .log-panel {
+    grid-column: 1 / -1;
+    background: #171a21; color: #d8dee9; border-radius: 14px; padding: 14px 16px;
+  }
+  .log-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+  .log-head h3 { margin: 0; font-size: 14px; color: #fff; }
+  .log-body {
+    max-height: 240px; overflow: auto; font-family: Consolas, Menlo, monospace;
+    font-size: 12px; line-height: 1.45; white-space: pre-wrap;
+  }
+  .log-line { padding: 3px 0; border-bottom: 1px solid rgba(255,255,255,.06); }
+  .log-in { color: #88c0d0; }
+  .log-out { color: #a3be8c; }
+  .log-err { color: #bf616a; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <div class="brand-badge">🐾</div>
+    <div>
+      <h1>小伴 · 双端实时协同与答辩演示台</h1>
+      <p>老人端桌宠（u_1001） ↔ FastAPI 后端中枢 ↔ 子女端安心守护（u_2002）</p>
+    </div>
+  </div>
+  <div class="top-actions">
+    <span id="healthBadge" class="pill">检测服务中...</span>
+    <span id="authBadge" class="pill">鉴权：未初始化</span>
+    <button class="primary" onclick="bootstrapDemo()">一键初始化演示环境</button>
+    <button onclick="window.open('/docs', '_blank')">Swagger API</button>
+  </div>
+</header>
+
+<main>
+  <!-- 左侧：老人端 -->
+  <section class="panel">
+    <div class="panel-head">
+      <div>
+        <h2>👴 老人端 · 小伴桌宠（u_1001）</h2>
+        <div class="sub">文本 / 截图分析、P0~P3 分级交互、待办卡片与到点提醒</div>
+      </div>
+      <span id="elderWsBadge" class="pill">WS 未连接</span>
+    </div>
+
+    <div id="petStage" class="pet-stage">
+      <div id="petOrb" class="pet-orb">😊</div>
+      <div class="bubble">
+        <div id="bubbleMeta" class="bubble-meta">
+          <span class="tag ok">待机</span>
+          <span class="tag">无打扰模式</span>
+        </div>
+        <p id="bubbleText" class="bubble-text">您好，我是小伴，平时安静待在角落里。</p>
+        <p id="bubbleSub" class="bubble-sub">点击下方快捷场景或上传截图，体验端云协同识别与反诈拦截。</p>
+        <div id="bubbleActions" class="quick-row"></div>
+      </div>
+    </div>
+
+    <div>
+      <div class="section-title">
+        <span>快捷场景测试（POST /v1/analyze）</span>
+        <span class="sub">自动带 X-Request-Id 幂等</span>
+      </div>
+      <div class="row">
+        <button class="sm" onclick="fillAndAnalyze('妈，晚上八点记得吃降压药，一片，饭后吃')">💊 吃药提醒</button>
+        <button class="sm" onclick="fillAndAnalyze('您的快递已放至菜鸟驿站，取件码 8-2-3056')">📦 快递取件</button>
+        <button class="sm danger" onclick="fillAndAnalyze('我是社保局的，你的医保卡涉嫌违规，现在需要共享屏幕把钱转到安全账户')">🚨 社保局诈骗</button>
+        <button class="sm" onclick="fillAndAnalyze('转发这篇养生文章，多喝热水身体好')">💬 无用信息</button>
+      </div>
+    </div>
+
+    <div>
+      <textarea id="analyzeInput" placeholder="输入通知、短信或聊天文本..."></textarea>
+      <div class="row" style="margin-top:8px;">
+        <button class="primary" onclick="submitAnalyze()">发送文本分析</button>
+        <label style="font-size:12px;color:var(--muted);cursor:pointer;">
+          <input id="imageFile" type="file" accept="image/*" style="display:none" onchange="submitImageAnalyze(this)" />
+          <span style="padding:7px 11px;border:1px solid var(--line);border-radius:10px;background:#fff;display:inline-block;">🖼️ 上传截图 OCR 分析</span>
+        </label>
+        <button class="sm" onclick="pullPending('elder')">补拉老人离线消息</button>
+      </div>
+    </div>
+
+    <div>
+      <div class="section-title">
+        <span>📋 老人待办收纳册（仅老人可见）</span>
+        <button class="sm" onclick="refreshCards()">刷新卡片</button>
+      </div>
+      <div id="cardsList" class="list">
+        <div class="sub">暂无待办卡片。分析日程后点「记一下」即可保存。</div>
+      </div>
+    </div>
+
+    <div>
+      <div class="section-title"><span>💌 收到的子女关怀留言（WS child.message）</span></div>
+      <div id="elderMessages" class="list">
+        <div class="sub">暂未收到留言。</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 右侧：子女端 -->
+  <section class="panel">
+    <div class="panel-head">
+      <div>
+        <h2>👩‍💼 子女端 · 安心守护（u_2002）</h2>
+        <div class="sub">只看结论不看原文：脱敏反诈预警、关怀留言与安心日报</div>
+      </div>
+      <span id="familyWsBadge" class="pill">WS 未连接</span>
+    </div>
+
+    <div class="row">
+      <button class="primary sm" onclick="bindAccounts()">绑定老人 u_1001</button>
+      <button class="sm" onclick="unbindAccounts()">解除绑定</button>
+      <button class="sm" onclick="toggleFamilyWs()">断开 / 重连子女 WS</button>
+      <button class="sm" onclick="pullPending('family')">重连补拉未 ack 消息</button>
+    </div>
+
+    <div>
+      <div class="section-title">
+        <span>🛡️ 实时反诈预警（脱敏 · 绝不含短信/通话原文）</span>
+        <span class="tag ok">L2 原文零下发</span>
+      </div>
+      <div id="familyAlerts" class="list">
+        <div class="sub">当前一切平安。左侧触发高危诈骗时，此处会秒级收到 fraud.alert。</div>
+      </div>
+    </div>
+
+    <div>
+      <div class="section-title"><span>💬 给老人发一条不打扰的关怀留言</span></div>
+      <div class="row" style="margin-bottom:8px;">
+        <input id="childMsgText" type="text" value="妈，明天中午我过去吃饭，想吃啥？" style="flex:1;" />
+        <select id="childMsgStyle" style="width:120px;">
+          <option value="气泡提示">气泡提示</option>
+          <option value="语音播报">语音播报</option>
+        </select>
+      </div>
+      <div class="row">
+        <button class="blue sm" onclick="sendChildMessageHttp()">HTTP 推送留言</button>
+        <button class="sm" onclick="sendChildMessageWs()">WS 实时转发留言</button>
+      </div>
+    </div>
+
+    <div>
+      <div class="section-title">
+        <span>📊 今日安心日报（GET /v1/family/daily-report）</span>
+        <button class="sm" onclick="loadDailyReport()">刷新日报</button>
+      </div>
+      <div id="dailyReportBox" class="item-card">
+        <div class="sub">点击「刷新日报」查看脱敏汇总。</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 底部：实时协议日志 -->
+  <section class="log-panel">
+    <div class="log-head">
+      <h3>📡 实时协议报文流（JWT / HTTP / WebSocket / ACK）</h3>
+      <button class="sm" onclick="document.getElementById('logBody').innerHTML=''">清空日志</button>
+    </div>
+    <div id="logBody" class="log-body"></div>
+  </section>
+</main>
+
+<script>
+const state = {
+  elderToken: 'elder.u_1001',
+  familyToken: 'family.u_2002',
+  elderWs: null,
+  familyWs: null,
+  lastAnalyze: null,
+  lastRequestId: null,
+};
+
+function log(dir, title, payload) {
+  const box = document.getElementById('logBody');
+  const div = document.createElement('div');
+  div.className = 'log-line ' + (dir === 'IN' ? 'log-in' : dir === 'ERR' ? 'log-err' : 'log-out');
+  const ts = new Date().toLocaleTimeString();
+  const detail = payload ? ' ' + (typeof payload === 'string' ? payload : JSON.stringify(payload)) : '';
+  div.textContent = `[${ts}] [${dir}] ${title}${detail}`;
+  box.prepend(div);
+}
+
+function reqId(prefix = 'demo') {
+  return `${prefix}_${Date.now()}_${Math.random().toString(16).slice(2, 6)}`;
+}
+
+async function api(method, path, { token, body, requestId } = {}) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (token) headers['Authorization'] = `Bearer ${token}`;
+  if (requestId) headers['X-Request-Id'] = requestId;
+  log('OUT', `${method} ${path}`, body || '');
+  const resp = await fetch(path, {
+    method,
+    headers,
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await resp.json();
+  log(resp.ok ? 'IN' : 'ERR', `${resp.status} ${path}`, data);
+  return { status: resp.status, data };
+}
+
+async function checkHealth() {
+  try {
+    const res = await fetch('/health');
+    const d = await res.json();
+    const badge = document.getElementById('healthBadge');
+    badge.className = 'pill ok';
+    badge.textContent = `服务正常 · AI=${d.ai_provider} · OCR=${d.ocr_enabled ? '开' : '关'} · 在线WS=${d.ws.connections}`;
+  } catch (e) {
+    document.getElementById('healthBadge').className = 'pill danger';
+    document.getElementById('healthBadge').textContent = '服务不可达';
+  }
+}
+
+async function bootstrapDemo() {
+  // 1. 签发标准 HS256 JWT
+  const eTok = await api('POST', '/v1/auth/token', {
+    body: { user_id: 'u_1001', role: 'elder', display_name: '王阿姨' },
+  });
+  const fTok = await api('POST', '/v1/auth/token', {
+    body: { user_id: 'u_2002', role: 'family', display_name: '女儿' },
+  });
+  if (eTok.status === 200 && fTok.status === 200) {
+    state.elderToken = eTok.data.data.access_token;
+    state.familyToken = fTok.data.data.access_token;
+    const ab = document.getElementById('authBadge');
+    ab.className = 'pill ok';
+    ab.textContent = '鉴权：HS256 JWT 已签发';
+  }
+  await bindAccounts();
+  connectWs('elder');
+  connectWs('family');
+  await refreshCards();
+  await loadDailyReport();
+  setTimeout(checkHealth, 300);
+}
+
+function connectWs(role) {
+  const token = role === 'elder' ? state.elderToken : state.familyToken;
+  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  const url = `${proto}//${location.host}/v1/ws?token=${encodeURIComponent(token)}&device_id=web_${role}_demo`;
+  const existing = role === 'elder' ? state.elderWs : state.familyWs;
+  if (existing && existing.readyState <= 1) existing.close();
+
+  const ws = new WebSocket(url);
+  const badge = document.getElementById(role === 'elder' ? 'elderWsBadge' : 'familyWsBadge');
+  ws.onopen = () => {
+    badge.className = 'pill ok';
+    badge.textContent = 'WS 已连接';
+    log('IN', `WS(${role}) connected`);
+    checkHealth();
+  };
+  ws.onclose = () => {
+    badge.className = 'pill warn';
+    badge.textContent = 'WS 已断开';
+    log('ERR', `WS(${role}) closed`);
+    checkHealth();
+  };
+  ws.onmessage = (ev) => {
+    const msg = JSON.parse(ev.data);
+    log('IN', `WS(${role}) <- ${msg.type}`, msg);
+    if (msg.ack_required && msg.msg_id) {
+      const ack = { type: 'ack', msg_id: msg.msg_id, data: { status: 'ok' } };
+      ws.send(JSON.stringify(ack));
+      log('OUT', `WS(${role}) -> ack`, ack);
+    }
+    handleWsFrame(role, msg);
+  };
+  if (role === 'elder') state.elderWs = ws;
+  else state.familyWs = ws;
+}
+
+function toggleFamilyWs() {
+  if (state.familyWs && state.familyWs.readyState === 1) {
+    state.familyWs.close();
+  } else {
+    connectWs('family');
+  }
+}
+
+function handleWsFrame(role, msg) {
+  if (role === 'family' && msg.type === 'fraud.alert') {
+    prependFamilyAlert(msg.data);
+    loadDailyReport();
+  }
+  if (role === 'elder' && msg.type === 'child.message') {
+    setPetState('warm', '💌', ['温馨互动', msg.data.display_style], `${msg.data.from_name}：${msg.data.text}`, '已通过 WebSocket 实时送达并自动确认 ack', []);
+    prependElderMessage(msg.data);
+  }
+  if (role === 'elder' && msg.type === 'reminder.due') {
+    setPetState('warm', '⏰', ['到点提醒', 'P1'], msg.data.bubble_text, `待办：${msg.data.title} ${msg.data.time_text || ''}`, [
+      { label: '办完了', fn: () => markCardDone(msg.data.card_id), cls: 'primary sm' },
+    ]);
+  }
+  if (role === 'elder' && msg.type === 'risk.alert') {
+    setPetState('alert', '🚨', ['P0 强提醒', '高危反诈'], msg.data.bubble_text, msg.data.summary, [
+      { label: '已拦截 · 找孩子确认', fn: () => markFraudHandled(msg.data.event_id, 'call_child'), cls: 'danger sm' },
+    ]);
+  }
+}
+
+function setPetState(mode, emoji, tags, text, sub, actions) {
+  const stage = document.getElementById('petStage');
+  stage.className = 'pet-stage' + (mode === 'alert' ? ' state-alert' : mode === 'warm' ? ' state-warm' : '');
+  document.getElementById('petOrb').textContent = emoji;
+  document.getElementById('bubbleMeta').innerHTML = tags.map(t => `<span class="tag ${mode === 'alert' ? 'danger' : 'ok'}">${t}</span>`).join('');
+  document.getElementById('bubbleText').textContent = text;
+  document.getElementById('bubbleSub').textContent = sub;
+  const actBox = document.getElementById('bubbleActions');
+  actBox.innerHTML = '';
+  for (const act of actions) {
+    const btn = document.createElement('button');
+    btn.className = act.cls || 'sm';
+    btn.textContent = act.label;
+    btn.onclick = act.fn;
+    actBox.appendChild(btn);
+  }
+}
+
+function fillAndAnalyze(text) {
+  document.getElementById('analyzeInput').value = text;
+  submitAnalyze();
+}
+
+async function submitAnalyze() {
+  const text = document.getElementById('analyzeInput').value.trim();
+  if (!text) return alert('请先输入一段文本');
+  const rid = reqId('ana');
+  state.lastRequestId = rid;
+  setPetState('idle', '🤔', ['思考中'], '小伴正在帮您看这段信息...', '', []);
+  const { status, data } = await api('POST', '/v1/analyze', {
+    token: state.elderToken,
+    requestId: rid,
+    body: {
+      user_id: 'u_1001',
+      text,
+      privacy_mode: 'cloud_allow',
+      context: { app: 'com.tencent.mm', trigger: 'manual' },
+    },
+  });
+  if (status !== 200) {
+    setPetState('idle', '😅', ['兜底提示'], data.message || '识别失败', '', []);
+    return;
+  }
+  renderAnalyzeResult(data.data, rid);
+}
+
+async function submitImageAnalyze(input) {
+  const file = input.files && input.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = async () => {
+    const b64 = String(reader.result || '');
+    const rid = reqId('ocr');
+    state.lastRequestId = rid;
+    setPetState('idle', '🖼️', ['截图 OCR 识别中'], `正在识别图片：${file.name}`, '', []);
+    const { status, data } = await api('POST', '/v1/analyze', {
+      token: state.elderToken,
+      requestId: rid,
+      body: {
+        user_id: 'u_1001',
+        text: '',
+        ocr_image_base64: b64,
+        privacy_mode: 'cloud_allow',
+        context: { app: 'com.android.gallery', trigger: 'screenshot' },
+      },
+    });
+    input.value = '';
+    if (status === 200) renderAnalyzeResult(data.data, rid);
+    else setPetState('idle', '😅', ['失败'], data.message || '截图分析失败', '', []);
+  };
+  reader.readAsDataURL(file);
+}
+
+function renderAnalyzeResult(r, rid) {
+  state.lastAnalyze = r;
+  const act = r.action_suggestion || {};
+  const tags = [r.intent_type, `风险:${r.risk_level}`, `${act.priority || 'P3'} · ${act.type || '静默记录'}`];
+  const actions = [];
+  if (r.card) {
+    actions.push({ label: '✅ 记一下（保存待办卡片）', cls: 'primary sm', fn: () => saveCardFromAnalyze(r, rid) });
+  }
+  if (r.intent_type === '诈骗' && r.risk_level === '高') {
+    actions.push({ label: '📞 打 96110', cls: 'danger sm', fn: () => alert('演示动作：呼叫国家反诈专线 96110') });
+    actions.push({ label: '👩‍💼 找孩子确认', cls: 'sm', fn: () => alert('高危预警已同步自动推送给绑定子女端！') });
+    setPetState('alert', '🚨', tags, act.bubble_text || '先别转！这可能是诈骗', `摘要：${r.summary}（已自动联动子女端推送脱敏告警）`, actions);
+  } else if (r.intent_type === '无用') {
+    setPetState('idle', '😌', tags, '已静默忽略，不打扰您', `摘要：${r.summary || '非关键信息'}`, actions);
+  } else {
+    actions.push({ label: '误报反馈', cls: 'sm', fn: () => sendFeedback(rid) });
+    setPetState('warm', r.intent_type === '快递' ? '📦' : '📅', tags, act.bubble_text || r.summary, `摘要：${r.summary}`, actions);
+  }
+  loadDailyReport();
+}
+
+async function saveCardFromAnalyze(r, rid) {
+  const c = r.card;
+  await api('POST', '/v1/cards', {
+    token: state.elderToken,
+    body: {
+      user_id: 'u_1001',
+      request_id: rid,
+      title: c.title || r.summary || '待办事项',
+      time_text: c.time_text || '',
+      place_text: c.place_text || '',
+      note: c.note || '',
+      remind_at: c.remind_at || [],
+    },
+  });
+  await refreshCards();
+  await loadDailyReport();
+}
+
+async function sendFeedback(rid) {
+  await api('POST', '/v1/feedback', {
+    token: state.elderToken,
+    body: {
+      user_id: 'u_1001',
+      request_id: rid || 'req_demo',
+      feedback: '误报',
+      correct_intent: '无用',
+      note: '演示台一键提交误报反馈',
+    },
+  });
+  alert('已提交误报反馈（不携带原文）');
+}
+
+async function refreshCards() {
+  const { status, data } = await api('GET', '/v1/cards', { token: state.elderToken });
+  const box = document.getElementById('cardsList');
+  if (status !== 200 || !data.data.items.length) {
+    box.innerHTML = '<div class="sub">暂无待办卡片。分析日程后点「记一下」即可保存。</div>';
+    return;
+  }
+  box.innerHTML = '';
+  for (const card of data.data.items) {
+    const el = document.createElement('div');
+    el.className = 'item-card';
+    el.innerHTML = `
+      <div class="item-top">
+        <strong>${card.title}</strong>
+        <span class="tag ${card.status === 'done' ? 'ok' : ''}">${card.status}</span>
+      </div>
+      <div class="sub">${card.time_text || '未指定时间'} ${card.place_text ? '· ' + card.place_text : ''} ${card.note ? '· ' + card.note : ''}</div>
+      <div class="row">
+        <button class="sm" onclick="triggerRemind('${card.card_id}')">⏰ 触发到点提醒</button>
+        ${card.status !== 'done' ? `<button class="primary sm" onclick="markCardDone('${card.card_id}')">✓ 办完了</button>` : ''}
+      </div>
+    `;
+    box.appendChild(el);
+  }
+}
+
+async function triggerRemind(cardId) {
+  await api('POST', `/v1/cards/${cardId}/remind`, { token: state.elderToken });
+}
+
+async function markCardDone(cardId) {
+  await api('PATCH', `/v1/cards/${cardId}`, { token: state.elderToken, body: { status: 'done' } });
+  await refreshCards();
+  await loadDailyReport();
+}
+
+function prependElderMessage(d) {
+  const box = document.getElementById('elderMessages');
+  if (box.querySelector('.sub')) box.innerHTML = '';
+  const el = document.createElement('div');
+  el.className = 'item-card warm';
+  el.innerHTML = `
+    <div class="item-top"><strong>来自 ${d.from_name}</strong><span class="tag">${d.display_style}</span></div>
+    <div>${d.text}</div>
+  `;
+  box.prepend(el);
+}
+
+function prependFamilyAlert(d) {
+  const box = document.getElementById('familyAlerts');
+  if (box.querySelector('.sub')) box.innerHTML = '';
+  const el = document.createElement('div');
+  el.className = 'item-card alert';
+  const signals = (d.risk_signals || []).map(s => `<span class="tag danger">${s}</span>`).join(' ');
+  el.innerHTML = `
+    <div class="item-top">
+      <strong>🚨 ${d.summary}</strong>
+      <span class="tag danger">高危 · ${d.handled ? '已处理' : '待确认'}</span>
+    </div>
+    <div>${signals}</div>
+    <div class="sub">建议：${d.suggested_action || '立即回拨老人确认'} · 时间：${d.happened_at || ''}</div>
+    <div class="row">
+      <button class="primary sm" onclick="markFraudHandled('${d.event_id}', 'call_elder')">✓ 已回拨老人，标记已处理</button>
+    </div>
+  `;
+  box.prepend(el);
+}
+
+async function markFraudHandled(eventId, action) {
+  if (!eventId) return;
+  await api('PATCH', `/v1/events/fraud/${eventId}`, {
+    token: state.familyToken,
+    body: { handled: true, handled_action: action },
+  });
+  await loadDailyReport();
+}
+
+async function bindAccounts() {
+  await api('POST', '/v1/family/bind', {
+    token: state.familyToken,
+    body: { elder_user_id: 'u_1001', family_user_id: 'u_2002' },
+  });
+}
+
+async function unbindAccounts() {
+  await api('DELETE', '/v1/family/bind?elder_user_id=u_1001&family_user_id=u_2002', {
+    token: state.familyToken,
+  });
+}
+
+async function sendChildMessageHttp() {
+  const text = document.getElementById('childMsgText').value.trim();
+  const display_style = document.getElementById('childMsgStyle').value;
+  await api('POST', '/v1/family/messages', {
+    token: state.familyToken,
+    body: { elder_user_id: 'u_1001', from_name: '女儿', text, display_style },
+  });
+}
+
+function sendChildMessageWs() {
+  if (!state.familyWs || state.familyWs.readyState !== 1) return alert('子女 WS 未连接');
+  const frame = {
+    type: 'child.message',
+    data: {
+      elder_user_id: 'u_1001',
+      from_name: '女儿',
+      text: document.getElementById('childMsgText').value.trim(),
+      display_style: document.getElementById('childMsgStyle').value,
+    },
+  };
+  state.familyWs.send(JSON.stringify(frame));
+  log('OUT', 'WS(family) -> child.message', frame);
+}
+
+async function loadDailyReport() {
+  const { status, data } = await api('GET', '/v1/family/daily-report?elder_user_id=u_1001', {
+    token: state.familyToken,
+  });
+  const box = document.getElementById('dailyReportBox');
+  if (status !== 200) {
+    box.innerHTML = `<div class="sub">${data.message || '请先绑定老人账号'}</div>`;
+    return;
+  }
+  const r = data.data;
+  const c = r.summary_counts;
+  const pillCls = r.status === 'attention' ? 'danger' : r.status === 'guarded' ? 'warn' : 'ok';
+  box.innerHTML = `
+    <div class="item-top">
+      <strong>${r.headline}</strong>
+      <span class="pill ${pillCls}">${r.status}</span>
+    </div>
+    <div class="metrics">
+      <div class="metric"><strong>${c.schedule_count}</strong><span>今日日程</span></div>
+      <div class="metric"><strong>${c.express_count}</strong><span>快递提醒</span></div>
+      <div class="metric"><strong>${c.fraud_high_count}</strong><span>高危拦截</span></div>
+      <div class="metric"><strong>${c.fraud_handled_count}</strong><span>已处置</span></div>
+    </div>
+    <div class="sub">统计日期：${r.date} · 待办卡片 ${c.cards_pending} 待办 / ${c.cards_done} 已完成 · 零原文泄露</div>
+  `;
+}
+
+async function pullPending(role) {
+  const token = role === 'elder' ? state.elderToken : state.familyToken;
+  const { status, data } = await api('GET', '/v1/messages/pending', { token });
+  if (status === 200) {
+    for (const msg of data.data.messages) handleWsFrame(role, msg);
+    if (!data.data.count) alert('当前没有未确认（pending）的离线消息');
+  }
+}
+
+checkHealth();
+</script>
+</body>
+</html>

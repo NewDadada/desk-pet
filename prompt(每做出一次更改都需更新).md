@@ -60,3 +60,23 @@
 2. 实现一个简单的 WebSocket 服务。要求：当收到特定的“诈骗预警”请求时，通过 WebSocket 主动向绑定的 Android 端推送一条高风险的 JSON 消息。
 
 请给出完整的 FastAPI 路由和 WebSocket 代码。
+
+### 6· 4号
+
+按《前后端与 AI 模块对接数据协议（V1.0）》补齐后端完整闭环与多端协同能力：
+
+1. SQLite 新增 `feedbacks`、`fraud_events`、`cards` 表，以及 `ws_messages.ack_status` 兼容迁移；
+2. 新增可切换 AI 适配层（`XIAOBAN_AI_PROVIDER=mock|deepseek|openai_compatible`），支持 8 秒超时返回 `2001`、上游不可用返回 `3001`，并在 `ai_parser` 补充英文枚举别名映射；
+3. `POST /v1/analyze` 按协议优先采用 `ocr_text`，日志脱敏不打印原文，命中高危诈骗时自动向绑定的子女端推送脱敏 `fraud.alert`；
+4. 补齐 `POST/GET /v1/feedback`、`GET /v1/family/bindings`、`DELETE /v1/family/bind`、`GET /v1/family/daily-report`（脱敏安心日报，支持可选 WS 推送）、`POST /v1/family/messages` 与 WS 上行 `child.message`、以及 `/v1/cards` 待办卡片 CRUD 与 `reminder.due` 到点提醒推送；
+5. 补齐对应 pytest 测试并完成全量测试与 Uvicorn 启动冒烟验证。
+
+### 7· 4号
+
+将后端由联调原型升级为可参赛答辩的成品版本：
+
+1. 实现标准 HS256 JWT 签发与校验（`POST /v1/auth/token`，支持 HTTP 与 WebSocket 握手，同时可通过 `XIAOBAN_ALLOW_LEGACY_TOKEN` 兼容旧版联调 token）；
+2. 实现滑动窗口限流中间件（按协议 5.5 返回 HTTP 429 + `code=1004` + `Retry-After`）；
+3. 新增懒加载 RapidOCR 截图文字提取模块（`app/ocr.py`），仅上传截图 Base64 时自动提取文字送入 AI 分析，失败优雅降级；
+4. 实现后台定时提醒调度器（自动扫描 `cards.remind_at` 并防重复推送 `reminder.due`）与反诈事件处置接口（`PATCH /v1/events/fraud/{event_id}`，联动更新安心日报状态）；
+5. 新增零外链内置双端实时演示台（`GET /demo`）、一键演示脚本（`tools/demo_flow.py`）、`.env.example`、`Dockerfile` 及 7 条新测试（全量 38 条测试通过）。
